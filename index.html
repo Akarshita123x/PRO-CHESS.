@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Clickable Chess Game</title>
+    <style>
+        body { font-family: Arial, sans-serif; text-align: center; }
+        #board { display: grid; grid-template-columns: repeat(8, 50px); grid-template-rows: repeat(8, 50px); margin: 20px auto; border: 2px solid black; width: 400px; }
+        .square { width: 50px; height: 50px; display: flex; align-items: center; justify-content: center; font-size: 30px; cursor: pointer; }
+        .white { background-color: #f0d9b5; }
+        .black { background-color: #b58863; }
+        .selected { background-color: yellow !important; }
+        #status { margin: 10px; font-size: 18px; }
+        button { padding: 5px 10px; }
+    </style>
+</head>
+<body>
+    <h1>Clickable Chess Game</h1>
+    <div id="board"></div>
+    <div id="status">White's turn</div>
+    <button onclick="resetGame()">Reset Game</button>
+
+    <script>
+        // Board: 8x8 array, rows 0-7 (8 is top), cols 0-7 (a-h)
+        // Pieces: Unicode symbols
+        let board = [
+            ['♜', '♞', '♝', '♛', '♚', '♝', '♞', '♜'],
+            ['♟', '♟', '♟', '♟', '♟', '♟', '♟', '♟'],
+            ['.', '.', '.', '.', '.', '.', '.', '.'],
+            ['.', '.', '.', '.', '.', '.', '.', '.'],
+            ['.', '.', '.', '.', '.', '.', '.', '.'],
+            ['.', '.', '.', '.', '.', '.', '.', '.'],
+            ['♙', '♙', '♙', '♙', '♙', '♙', '♙', '♙'],
+            ['♖', '♘', '♗', '♕', '♔', '♗', '♘', '♖']
+        ];
+        let turn = 'white'; // 'white' or 'black'
+        let gameOver = false;
+        let selectedSquare = null; // [row, col] of selected piece
+
+        function renderBoard() {
+            const boardDiv = document.getElementById('board');
+            boardDiv.innerHTML = '';
+            for (let r = 0; r < 8; r++) {
+                for (let c = 0; c < 8; c++) {
+                    const square = document.createElement('div');
+                    square.className = 'square ' + ((r + c) % 2 === 0 ? 'white' : 'black');
+                    square.textContent = board[r][c] === '.' ? '' : board[r][c];
+                    square.dataset.row = r;
+                    square.dataset.col = c;
+                    square.addEventListener('click', handleSquareClick);
+                    if (selectedSquare && selectedSquare[0] === r && selectedSquare[1] === c) {
+                        square.classList.add('selected');
+                    }
+                    boardDiv.appendChild(square);
+                }
+            }
+        }
+
+        function handleSquareClick(event) {
+            if (gameOver) return;
+            const r = parseInt(event.target.dataset.row);
+            const c = parseInt(event.target.dataset.col);
+            const piece = board[r][c];
+
+            if (selectedSquare) {
+                // Attempt to move to this square
+                const [sr, sc] = selectedSquare;
+                const selectedPiece = board[sr][sc];
+                if (isValidMove([sr, sc], [r, c], selectedPiece)) {
+                    // Make move
+                    board[r][c] = selectedPiece;
+                    board[sr][sc] = '.';
+                    // Check for checkmate
+                    const opponent = turn === 'white' ? 'black' : 'white';
+                    if (isCheckmate(opponent)) {
+                        document.getElementById('status').textContent = `Checkmate! ${turn} wins.`;
+                        gameOver = true;
+                    } else {
+                        turn = opponent;
+                        document.getElementById('status').textContent = `${turn.charAt(0).toUpperCase() + turn.slice(1)}'s turn`;
+                        if (isInCheck(findKing(turn), turn)) {
+                            document.getElementById('status').textContent += ' (in check)';
+                        }
+                    }
+                }
+                selectedSquare = null;
+                renderBoard();
+            } else {
+                // Select this square if it's the current player's piece
+                if (piece !== '.' && isSameColor(piece, turn === 'white' ? '♙' : '♟')) {
+                    selectedSquare = [r, c];
+                    renderBoard();
+                }
+            }
+        }
+
+        function isValidMove(start, end, piece) {
+            const dr = end[0] - start[0], dc = end[1] - start[1];
+            const target = board[end[0]][end[1]];
+            if (target !== '.' && isSameColor(piece, target)) return false;
+            if (piece === '♙' || piece === '♟') { // Pawn
+                const dir = piece === '♙' ? -1 : 1;
+                if (dc === 0 && dr === dir && target === '.') return true;
+                if (Math.abs(dc) === 1 && dr === dir && target !== '.') return true;
+                if (dc === 0 && dr === 2 * dir && start[0] === (piece === '♙' ? 6 : 1) && target === '.') return true;
+            } else if (piece === '♖' || piece === '♜') { // Rook
+                if (dr === 0 || dc === 0) return true;
+            } else if (piece === '♘' || piece === '♞') { // Knight
+                if ((Math.abs(dr) === 2 && Math.abs(dc) === 1) || (Math.abs(dr) === 1 && Math.abs(dc) === 2)) return true;
+            } else if (piece === '♗' || piece === '♝') { // Bishop
+                if (Math.abs(dr) === Math.abs(dc)) return true;
+            } else if (piece === '♕' || piece === '♛') { // Queen
+                if (dr === 0 || dc === 0 || Math.abs(dr) === Math.abs(dc)) return true;
+            } else if (piece === '♔' || piece === '♚') { // King
+                if (Math.abs(dr) <= 1 && Math.abs(dc) <= 1) return true;
+            }
+            return false;
+        }
+
+        function isSameColor(p1, p2) {
+            const whites = ['♙', '♖', '♘', '♗', '♕', '♔'];
+            const blacks = ['♟', '♜', '♞', '♝', '♛', '♚'];
+            return (whites.includes(p1) && whites.includes(p2)) || (blacks.includes(p1) && blacks.includes(p2));
+        }
+
+        function findKing(color) {
+            const king = color === 'white' ? '♔' : '♚';
+            for (let r = 0; r < 8; r++) {
+                for (let c = 0; c < 8; c++) {
+                    if (board[r][c] === king) return [r, c];
+                }
+            }
+        }
+
+        function isInCheck(kingPos, color) {
+            const enemy = color === 'white' ? 'black' : 'white';
+            for (let r = 0; r < 8; r++) {
+                for (let c = 0; c < 8; c++) {
+                    const piece = board[r][c];
+                    if (isSameColor(piece, enemy === 'white' ? '♙' : '♟')) {
+                        if (isValidMove([r, c], kingPos, piece)) return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        function isCheckmate(color) {
+            if (!isInCheck(findKing(color), color)) return false;
+            // Simplified: Check if king can move out of check
+            const kingPos = findKing(color);
+            for (let dr = -1; dr <= 1; dr++) {
+                for (let dc = -1; dc <= 1; dc++) {
+                    if (dr === 0 && dc === 0) continue;
+                    const nr = kingPos[0] + dr, nc = kingPos[1] + dc;
+                    if (nr >= 0 && nr < 8 && nc >= 0 && nc < 8) {
+                        const piece = board[nr][nc];
+                        if (piece === '.' || !isSameColor(board[kingPos[0]][kingPos[1]], piece)) {
+                            // Simulate move
+                            const temp = board[nr][nc];
+                            board[nr][nc] = board[kingPos[0]][kingPos[1]];
+                            board[kingPos[0]][kingPos[1]] = '.';
+                            if (!isInCheck([nr, nc], color)) {
+                                board[kingPos[0]][kingPos[1]] = board[nr][nc];
+                                board[nr][nc] = temp;
+                                return false;
+                            }
+                            board[kingPos[0]][kingPos[1]] = board[nr][nc];
+                            board[nr][nc] = temp;
+                        }
+                    }
+                }
+            }
+            return true;
+        }
+
+        function resetGame() {
+            board = [
+                ['♜', '♞', '♝', '♛', '♚', '♝', '♞', '♜'],
+                ['♟', '♟', '♟', '♟', '♟', '♟', '♟', '♟'],
+                ['.', '.', '.', '.', '.', '.', '.', '.'],
+                ['.', '.', '.', '.', '.', '.', '.', '.'],
+                ['.', '.', '.', '.', '.', '.', '.', '.'],
+                ['.', '.', '.', '.', '.', '.', '.', '.'],
+                ['♙', '♙', '♙', '♙', '♙', '♙', '♙', '♙'],
+                ['♖', '♘', '♗', '♕', '♔', '♗', '♘', '♖']
+            ];
+            turn = 'white';
+            gameOver = false;
+            selectedSquare = null;
+            document.getElementById('status').textContent = "White's turn";
+            renderBoard();
+        }
+
+        renderBoard();
+    </script>
+</body>
+</html>
